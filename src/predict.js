@@ -1,6 +1,6 @@
 export const demoMode = import.meta.env.VITE_USE_DEMO !== 'false';
 
-export async function predictFlood(photo) {
+export async function predictFlood(photo, signal) {
   if (demoMode) return createDemoResult(photo.url);
 
   const body = new FormData();
@@ -8,7 +8,7 @@ export async function predictFlood(photo) {
 
   let response;
   try {
-    response = await fetch('/api/predict', { method: 'POST', body });
+    response = await fetch('/api/predict', { method: 'POST', body, signal });
   } catch {
     throw new Error('Backend tidak dapat dijangkau. Coba lagi.');
   }

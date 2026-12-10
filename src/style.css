@@ -108,6 +108,23 @@ h1, h2, h3, p { margin: 0; }
 .point-controls button[aria-pressed='true'] { background: var(--tint); border-color: var(--accent); color: var(--accent); }
 .map-detail h2 { margin: 8px 0 16px; font: 400 2.6rem/1 var(--display); }
 .map-note { margin-top: 16px; font-size: .9375rem; }
+.location-picker { margin-top: 12px; }
+.location-picker h4 { margin: 0 0 4px; }
+.location-picker p, .mark-actions p { font-size: .9375rem; }
+.location-search { margin-top: 10px; }
+.location-search label { display: block; font-size: .9375rem; font-weight: 650; }
+.location-search > div { display: flex; gap: 8px; align-items: stretch; margin-top: 5px; }
+.location-search input { min-width: 0; flex: 1; padding: 8px 10px; border: 1px solid #b2c5be; border-radius: 8px; color: var(--ink); background: #fff; }
+.location-search .secondary { margin: 0; }
+.location-matches { list-style: none; padding: 0; margin: 8px 0 0; }
+.location-matches button { width: 100%; display: grid; text-align: left; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); background: var(--wash); margin-bottom: 4px; }
+.location-matches button:hover:not(:disabled) { border-color: var(--accent); }
+.location-matches span { font-size: .875rem; color: var(--muted); }
+.location-picker .location-credit { margin-top: 6px; font-size: .8125rem; }
+.location-credit a { color: var(--accent); }
+.location-picker .map-frame { margin-top: 10px; }
+.location-picker .leaflet-container { height: 230px; cursor: crosshair; }
+.mark-actions { display: grid; justify-items: start; gap: 6px; margin-bottom: 14px; }
 
 @media (max-width: 850px) {
   .map-layout { grid-template-columns: minmax(0, 1fr); }
