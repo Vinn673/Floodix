@@ -1,80 +1,65 @@
-# Model segmentasi genangan banjir: paket untuk backend
+# Backend Floodix
 
-Folder ini berisi semua yang dibutuhkan aplikasi untuk menjalankan model. Dataset, checkpoint run lain, dan log
-training sengaja tidak ikut.
+Catatan untuk Zaza. Backend **Python + Flask** menerima satu foto, menjalankan segmentasi dengan **DINOv2 M4 + PyTorch**, lalu mengembalikan overlay ke React. Tab **Peta demo** memakai titik contoh yang dikelola frontend.
 
-## Isi folder
+## Siapkan dan cek model Jerome
 
-| Path | Isi |
-|---|---|
-| `predict.py` | Satu file berisi model, preprocessing, dan fungsi `predict()`. Tidak bergantung ke repo training. |
-| `model/dinov2-s_frozen_f2_p100_s42_best.pt` | Model utama M4 (DINOv2 ViT-S/14 beku + decoder "sedang"), 100% label, fold 2. Dipilih karena val IoU-nya paling tinggi di antara 3 fold (0,931). |
-| `model/dinov2_small_config.json` | Config arsitektur DINOv2-small. Bobotnya sudah ada di checkpoint, jadi server tidak perlu download dari Hugging Face. |
-| `model_cadangan/unet-r18_imagenet_f2_p100_s42_best.pt` | Cadangan M2 (U-Net ResNet-18 ImageNet), 100% label, fold 2 (val IoU 0,895). Dipakai kalau M4 terlalu lambat di server. |
-| `app_spec.json`, `app_spec_m2.json` | Spesifikasi input/output masing-masing model: ambang 0,5, ambang kecerahan malam, IoU uji siang/malam untuk teks peringatan. |
-| `contoh/input/` | 5 gambar uji asli (2 siang, 3 malam) dari video yang tidak pernah dipakai training model fold 2. |
-| `contoh/expected_m4/`, `contoh/expected_m2/` | Mask PNG dan `expected.json` (persentase genangan, keyakinan, kecerahan, status gelap) hasil laptop training. |
-| `requirements.txt` | Versi library yang dipakai. |
-| `kode_asli/` | Salinan `models.py`, `data.py`, `config.py`, `app_infer.py` dari repo training, untuk referensi saja. `predict.py` sudah berisi semua yang dibutuhkan. |
-| `env/` | Catatan environment training (pip freeze, versi CUDA, GPU). |
+Ambil paket dari [folder backend Jerome](https://drive.google.com/drive/folders/1Y42ndCJhpYYiucYgKmEAsX-nUZIxTbWG). Pertahankan letak `model/` dan `contoh/` relatif terhadap `predict.py`, karena kode paket membaca berkas dari lokasi tersebut.
 
-## Cara pakai
-
-```
-pip install -r requirements.txt
-python predict.py --cek                 # cek model utama terhadap contoh
-python predict.py --cek --model m2      # cek model cadangan
-python predict.py foto.jpg --mask mask.png
+```text
+backend/
+  predict.py
+  requirements.txt
+  app_spec.json
+  model/
+    dinov2_small_config.json
+    dinov2-s_frozen_f2_p100_s42_best.pt
+  contoh/
+    input/
+    expected_m4/
 ```
 
-Dari kode:
+`app_spec.json` menunjuk checkpoint M4 yang sudah dilatih. Paket juga punya M2 sebagai cadangan melalui `app_spec_m2.json` dan `model_cadangan/`. Pakai M4 untuk demo utama.
 
-```python
-from predict import FloodPredictor, read_rgb
+Dari folder `backend` di CMD, pasang dependensi paket sesuai panduan Jerome, lalu jalankan pengecekan referensi:
 
-fp = FloodPredictor()                       # model utama; FloodPredictor("app_spec_m2.json") untuk cadangan
-out = fp.predict(read_rgb("foto.jpg"))      # input array RGB uint8 (H, W, 3)
-out["flood_percent"], out["confidence"], out["is_dark"], out["warning"]
+```cmd
+python predict.py --model m4 --cek
 ```
 
-`read_rgb` membaca dengan OpenCV lalu mengubah BGR ke RGB. Kalau gambar dibaca dengan PIL, cukup
-`np.array(Image.open(f).convert("RGB"))`.
+Pastikan hasilnya menampilkan `SEMUA OK` sebelum mengetes lewat Flask. Skrip membandingkan persentase genangan dan penanda kondisi gelap dengan hasil referensi di `contoh/expected_m4/`, serta menampilkan tingkat kecocokan mask.
 
-## Urutan inferensi
+## Kontrak API
 
-1. Resize sisi panjang ke 320 piksel (`cv2.INTER_AREA`), rasio dipertahankan.
-2. Letterbox ke 320×320: gambar ditaruh di tengah, sisanya diisi 0. Posisi area asli dicatat.
-3. Normalisasi ImageNet: bagi 255, kurangi mean (0,485, 0,456, 0,406), bagi std (0,229, 0,224, 0,225). Format CHW.
-4. Model menghasilkan logit 320×320, lalu sigmoid jadi probabilitas.
-5. Potong padding, hanya area asli yang dipakai.
-6. Mask = probabilitas ≥ 0,5.
-7. Hitung output di ukuran 320 (sebelum resize balik):
-   - `flood_percent` = piksel genangan / piksel valid × 100
-   - `confidence` = rata-rata max(p, 1 − p). Tampilkan sebagai "keyakinan model", bukan akurasi.
-   - `brightness` = rata-rata kanal V (HSV) gambar hasil langkah 1. Kalau di bawah `dark_threshold` (103,3),
-     `is_dark` = True dan `warning` berisi peringatan malam.
-8. Mask, peta probabilitas, dan peta ketidakpastian di-resize balik ke ukuran asli untuk overlay
-   (mask pakai nearest, lainnya bilinear).
+`POST /api/predict` menerima `multipart/form-data` dengan satu field `photo`. Terima JPEG, PNG, dan WebP yang bisa didekode, maksimal 10 MB (10.000.000 byte). Validasi format dari isi file.
 
-Output lain: `probability`, `uncertainty_map` (entropi biner), dan `attention_map` (khusus M4, opsional, butuh satu
-forward pass tambahan; matikan dengan `predict(img, with_attention=False)` kalau tidak dipakai).
+Respons `200 OK` berisi tiga field berikut.
 
-## Cara cek setelah dipasang
+| Field | Bentuk |
+| --- | --- |
+| `overlay_data_url` | Gabungkan `out["mask"]` dengan foto asli, kodekan sebagai PNG, lalu kirim sebagai string dengan awalan `data:image/png;base64,`. |
+| `flood_percentage` | Ambil dari `out["flood_percent"]`. Nilainya sudah berupa angka 0–100 dan piksel padding sudah dikecualikan. |
+| `is_low_light` | Ambil dari `out["is_dark"]` sebagai boolean. |
 
-Jalankan `python predict.py --cek`. Untuk tiap gambar contoh, skrip membandingkan persentase genangan dengan
-`expected.json` dan menghitung berapa persen piksel mask yang sama. Di laptop training hasilnya selisih 0,00 poin
-dan mask 100% sama, baik di GPU maupun CPU. Kalau selisih di server lebih dari sekitar 0,5 poin, hampir pasti ada
-langkah preprocessing yang berbeda (urutan kanal RGB/BGR, metode resize, atau normalisasi).
+Gunakan respons error JSON yang konsisten, misalnya `{"detail":"Foto tidak bisa dibaca."}`. Pakai `413` untuk foto terlalu besar, `415` untuk format di luar yang didukung, `422` kalau field `photo` hilang atau file rusak, dan `503` jika model belum siap atau inferensi gagal.
 
-## Performa
+## Inferensi DINOv2
 
-| | M4 (utama) | M2 (cadangan) |
-|---|---|---|
-| IoU uji Parepare (rata-rata 3 fold, 100% label) | 0,806 | 0,751 |
-| IoU siang / malam | 0,853 / 0,777 | 0,797 / 0,731 |
-| Inferensi per gambar, GPU RTX 5050 | 16,9 ms | 6,4 ms |
-| Inferensi per gambar, CPU i7-13650HX | sekitar 135 ms | sekitar 79 ms |
-| Ukuran file | 92 MB | 57 MB |
+1. Buat satu `FloodPredictor()` dari `predict.py` saat proses Flask mulai. Secara default, class itu membaca `app_spec.json` dan memilih CPU atau CUDA sesuai lingkungan.
+2. Dekode unggahan menjadi gambar RGB, lalu panggil `out = predictor.predict(img_rgb, with_attention=False)`. Konversikan BGR ke RGB kalau dekode fotonya memakai OpenCV. `FloodPredictor` sudah menangani resize, letterbox, normalisasi, ambang mask 0,5, pelepasan padding, dan pengembalian mask ke ukuran foto asli.
+3. Beri warna pada piksel yang mask-nya `True` untuk membuat overlay. Kembalikan PNG dan kedua nilai lain sesuai kontrak API. Frontend menerima foto asli dari unggahan pengguna.
 
-Model diuji di video banjir Parepare. Di dataset eksternal (Kaggle, foto banjir dari sumber lain) IoU M4 turun ke
-sekitar 0,58, jadi hasil di foto yang sangat berbeda dari video amatir jalanan perlu dibaca dengan hati-hati.
+## Sambungkan frontend
+
+- **Mode demo** merupakan default. React membuat overlay contoh di browser dan memberi label **Simulasi**.
+- **Mode API lokal** menggunakan `VITE_USE_DEMO=false`. Dengan Flask di `http://127.0.0.1:8000`, Vite meneruskan request `/api` ke Flask.
+- **Build untuk demo akhir** menggunakan `VITE_USE_DEMO=false` saat menjalankan `npm.cmd run build`. Atur Flask untuk menyajikan `dist/index.html` di `/` serta `dist/assets/` di `/assets/`. React memanggil `/api/predict` di URL Flask yang sama.
+
+Dengan Flask sudah berjalan di port `8000`, jalankan frontend dari **root repo** di CMD:
+
+```cmd
+set "VITE_USE_DEMO=false"
+npm run dev
+```
+
+Untuk cek integrasi, analisis satu foto referensi di browser dan cocokkan persentasenya dengan hasil `--cek`. Pastikan overlay mengikuti mask pada foto dan label simulasi hilang dari halaman analisis. Coba juga unggahan rusak dan pastikan UI menampilkan pesan error. Ulangi alur dari URL Flask setelah build produksi.
