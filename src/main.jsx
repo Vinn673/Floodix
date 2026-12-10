@@ -4,7 +4,7 @@ import { CircleMarker, MapContainer, Popup, TileLayer, useMap, useMapEvents } fr
 import { createDemoResult, demoMode, predictFlood } from './predict.js';
 import { listReports, saveReport } from './reports.js';
 import { campus, findLocation } from './locations.js';
-import samplePhoto from './assets/contoh-genangan.webp';
+import referencePhoto from '../backend/contoh/input/2022111801_136.jpg';
 import '@fontsource/instrument-serif/latin-400.css';
 import '@fontsource/instrument-serif/latin-400-italic.css';
 import '@fontsource-variable/dm-sans';
@@ -18,7 +18,7 @@ const exampleLocations = [
   { id: 'A', latitude: -6.201, longitude: 106.779, flood_percentage: 35 },
   { id: 'B', latitude: -6.204, longitude: 106.781, flood_percentage: 22 },
   { id: 'C', latitude: -6.200, longitude: 106.783, flood_percentage: 54 },
-].map((location) => ({ ...location, id: `demo-${location.id}`, label: `Titik contoh ${location.id}`, photo_url: samplePhoto, example: true }));
+].map((location) => ({ ...location, id: `demo-${location.id}`, label: `Titik contoh ${location.id}`, photo_url: referencePhoto, example: true }));
 
 function StreetTiles() {
   return <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" maxNativeZoom={19} maxZoom={20} />;
@@ -182,11 +182,11 @@ function LocationDetail({ location }) {
   useEffect(() => {
     if (!location.example) return;
     let current = true;
-    createDemoResult(samplePhoto, location.flood_percentage)
+    createDemoResult(location.photo_url, location.flood_percentage)
       .then((result) => { if (current) setOverlay(result.overlay_data_url); })
       .catch(() => { if (current) setFailed(true); });
     return () => { current = false; };
-  }, [location.example, location.flood_percentage]);
+  }, [location.example, location.flood_percentage, location.photo_url]);
 
   const overlayUrl = location.overlay_url ?? overlay;
 
@@ -218,7 +218,6 @@ function App() {
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [loadingSample, setLoadingSample] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [location, setLocation] = useState(null);
   const [retry, setRetry] = useState(0);
@@ -230,7 +229,7 @@ function App() {
   const [marked, setMarked] = useState(false);
   const input = useRef(null);
   const demoPhotos = useRef([]);
-  const busy = loading || loadingSample || saving;
+  const busy = loading || saving;
   const hasLocation = Boolean(location);
 
   useEffect(() => {
@@ -284,7 +283,7 @@ function App() {
     };
   }, [view]);
 
-  function setPhotoFile(file, isSample = false) {
+  function setPhotoFile(file) {
     if (!file) return;
     setError('');
     setResult(null);
@@ -296,23 +295,7 @@ function App() {
       return;
     }
 
-    setPhoto({ file, isSample, url: URL.createObjectURL(file) });
-  }
-
-  async function loadSample() {
-    if (busy) return;
-    setLoadingSample(true);
-    setError('');
-    try {
-      const response = await fetch(samplePhoto);
-      if (!response.ok) throw new Error('Gagal memuat foto contoh.');
-      const blob = await response.blob();
-      setPhotoFile(new File([blob], 'contoh-genangan.webp', { type: blob.type }), true);
-    } catch {
-      setError('Foto contoh belum bisa dimuat. Coba lagi atau unggah foto sendiri.');
-    } finally {
-      setLoadingSample(false);
-    }
+    setPhoto({ file, url: URL.createObjectURL(file) });
   }
 
   async function markFlood() {
@@ -375,8 +358,8 @@ function App() {
                 <a className="primary hero-action" href="#analisis">Mulai analisis</a>
               </div>
               <figure className="hero-photo">
-                <img src={samplePhoto} width="1200" height="800" alt="Ilustrasi genangan di jalan permukiman setelah hujan" />
-                <figcaption>Foto ilustrasi dibuat dengan AI</figcaption>
+                <img src={referencePhoto} width="720" height="1280" alt="Kendaraan di jalan yang tergenang" />
+                <figcaption>Foto referensi pengujian Floodix</figcaption>
               </figure>
             </section>
 
@@ -421,9 +404,6 @@ function App() {
                     />
                     <button className="secondary" type="button" disabled={busy} aria-describedby="photo-hint" onClick={() => input.current?.click()}>{photo ? 'Ganti foto' : 'Pilih foto'}</button>
                   </div>
-                  <div className="upload-actions">
-                    <button className="sample-button" type="button" disabled={busy} onClick={loadSample}>{loadingSample ? 'Memuat foto…' : 'Coba foto contoh'}</button>
-                  </div>
                   <LocationPicker location={location} onSelect={setLocation} disabled={saving || marked} />
                 </section>
 
@@ -450,8 +430,8 @@ function App() {
                   {photo ? (
                     <div className={`photos${result ? ' comparison' : ''}`}>
                       <figure>
-                        <img src={photo.url} alt={photo.isSample ? 'Foto ilustrasi jalan permukiman yang tergenang' : 'Foto genangan yang dipilih'} />
-                        <figcaption>{photo.isSample ? 'Foto contoh · dibuat dengan AI' : 'Foto asli'}</figcaption>
+                        <img src={photo.url} alt="Foto yang diunggah" />
+                        <figcaption>Foto asli</figcaption>
                       </figure>
                       {result && (
                         <figure>
