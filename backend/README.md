@@ -1,65 +1,54 @@
-# Backend Floodix
+# Floodix Backend API
 
-Catatan untuk Zaza. Backend **Python + Flask** menerima satu foto, menjalankan segmentasi dengan **DINOv2 M4 + PyTorch**, lalu mengembalikan overlay ke React. Tab **Peta demo** memakai titik contoh yang dikelola frontend.
+Backend ini memakai FastAPI dan PyTorch untuk menjalankan segmentasi genangan dengan checkpoint DINOv2 M4. Detail model dan preprocessing ada di [README_model.md](README_model.md).
 
-## Siapkan dan cek model Jerome
+## Jalankan lokal
 
-Ambil paket dari [folder backend Jerome](https://drive.google.com/drive/folders/1Y42ndCJhpYYiucYgKmEAsX-nUZIxTbWG). Pertahankan letak `model/` dan `contoh/` relatif terhadap `predict.py`, karena kode paket membaca berkas dari lokasi tersebut.
+Dari folder `backend`, pasang dependensi dan verifikasi checkpoint:
 
-```text
-backend/
-  predict.py
-  requirements.txt
-  app_spec.json
-  model/
-    dinov2_small_config.json
-    dinov2-s_frozen_f2_p100_s42_best.pt
-  contoh/
-    input/
-    expected_m4/
-```
-
-`app_spec.json` menunjuk checkpoint M4 yang sudah dilatih. Paket juga punya M2 sebagai cadangan melalui `app_spec_m2.json` dan `model_cadangan/`. Pakai M4 untuk demo utama.
-
-Dari folder `backend` di CMD, pasang dependensi paket sesuai panduan Jerome, lalu jalankan pengecekan referensi:
-
-```cmd
+```bash
+python -m pip install -r requirements.txt
 python predict.py --model m4 --cek
 ```
 
-Pastikan hasilnya menampilkan `SEMUA OK` sebelum mengetes lewat Flask. Skrip membandingkan persentase genangan dan penanda kondisi gelap dengan hasil referensi di `contoh/expected_m4/`, serta menampilkan tingkat kecocokan mask.
+Jalankan API:
 
-## Kontrak API
-
-`POST /api/predict` menerima `multipart/form-data` dengan satu field `photo`. Terima JPEG, PNG, dan WebP yang bisa didekode, maksimal 10 MB (10.000.000 byte). Validasi format dari isi file.
-
-Respons `200 OK` berisi tiga field berikut.
-
-| Field | Bentuk |
-| --- | --- |
-| `overlay_data_url` | Gabungkan `out["mask"]` dengan foto asli, kodekan sebagai PNG, lalu kirim sebagai string dengan awalan `data:image/png;base64,`. |
-| `flood_percentage` | Ambil dari `out["flood_percent"]`. Nilainya sudah berupa angka 0–100 dan piksel padding sudah dikecualikan. |
-| `is_low_light` | Ambil dari `out["is_dark"]` sebagai boolean. |
-
-Gunakan respons error JSON yang konsisten, misalnya `{"detail":"Foto tidak bisa dibaca."}`. Pakai `413` untuk foto terlalu besar, `415` untuk format di luar yang didukung, `422` kalau field `photo` hilang atau file rusak, dan `503` jika model belum siap atau inferensi gagal.
-
-## Inferensi DINOv2
-
-1. Buat satu `FloodPredictor()` dari `predict.py` saat proses Flask mulai. Secara default, class itu membaca `app_spec.json` dan memilih CPU atau CUDA sesuai lingkungan.
-2. Dekode unggahan menjadi gambar RGB, lalu panggil `out = predictor.predict(img_rgb, with_attention=False)`. Konversikan BGR ke RGB kalau dekode fotonya memakai OpenCV. `FloodPredictor` sudah menangani resize, letterbox, normalisasi, ambang mask 0,5, pelepasan padding, dan pengembalian mask ke ukuran foto asli.
-3. Beri warna pada piksel yang mask-nya `True` untuk membuat overlay. Kembalikan PNG dan kedua nilai lain sesuai kontrak API. Frontend menerima foto asli dari unggahan pengguna.
-
-## Sambungkan frontend
-
-- **Mode demo** merupakan default. React membuat overlay contoh di browser dan memberi label **Simulasi**.
-- **Mode API lokal** menggunakan `VITE_USE_DEMO=false`. Dengan Flask di `http://127.0.0.1:8000`, Vite meneruskan request `/api` ke Flask.
-- **Build untuk demo akhir** menggunakan `VITE_USE_DEMO=false` saat menjalankan `npm.cmd run build`. Atur Flask untuk menyajikan `dist/index.html` di `/` serta `dist/assets/` di `/assets/`. React memanggil `/api/predict` di URL Flask yang sama.
-
-Dengan Flask sudah berjalan di port `8000`, jalankan frontend dari **root repo** di CMD:
-
-```cmd
-set "VITE_USE_DEMO=false"
-npm run dev
+```bash
+uvicorn app:app --host 127.0.0.1 --port 8000
 ```
 
-Untuk cek integrasi, analisis satu foto referensi di browser dan cocokkan persentasenya dengan hasil `--cek`. Pastikan overlay mengikuti mask pada foto dan label simulasi hilang dari halaman analisis. Coba juga unggahan rusak dan pastikan UI menampilkan pesan error. Ulangi alur dari URL Flask setelah build produksi.
+Cek `http://127.0.0.1:8000/health` atau dokumentasi interaktif di `http://127.0.0.1:8000/docs`.
+
+## Endpoint analisis
+
+`POST /api/predict` menerima `multipart/form-data` dengan field `photo`. Ukuran unggahan maksimum 10 MiB. Respons sukses mencakup:
+
+- `overlay_data_url`: foto dengan mask genangan disorot, sebagai PNG data URL.
+- `flood_percentage`: persentase area foto yang diprediksi tergenang.
+- `is_low_light`: boolean penanda kondisi foto gelap.
+
+API juga mengembalikan metadata model, keyakinan, kecerahan, peringatan, dan waktu inferensi.
+
+## Tes API lokal
+
+Dengan Uvicorn masih berjalan, buka terminal lain di folder `backend` dan jalankan:
+
+```bash
+python cek_api.py
+```
+
+Skrip mengirim lima foto referensi ke API lokal dan membandingkan persentase dengan hasil yang diharapkan (toleransi 0,5 poin) serta status kondisi gelap.
+
+## Sambungkan frontend lokal
+
+Jalankan backend di port 8000. Dari root repo, aktifkan mode API lalu jalankan Vite:
+
+```bash
+VITE_USE_DEMO=false npm run dev
+```
+
+Vite meneruskan `/api` ke `http://127.0.0.1:8000`. Untuk PowerShell, gunakan `$env:VITE_USE_DEMO="false"` sebelum `npm run dev`.
+
+## CORS untuk deployment
+
+Secara default, CORS mengizinkan `http://localhost:5173`. Saat frontend dideploy, atur environment variable `CORS_ORIGINS` pada backend ke origin Vercel yang tepat, misalnya `https://nama-aplikasi.vercel.app`. Cantumkan origin saja, tanpa path.

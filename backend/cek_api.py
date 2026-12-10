@@ -15,7 +15,7 @@ for name, e in expected.items():
     r.raise_for_status()
     j = r.json()
     d = abs(j["flood_percentage"] - e["flood_percent"])
-    good = d <= 5 and j["is_low_light"] == e["is_dark"]
+    good = d <= 0.5 and j["is_low_light"] == e["is_dark"]
     ok &= good
     print(f"{name}: {j['flood_percentage']:.2f}% (harapan {e['flood_percent']:.2f}, selisih {d:.2f}) "
           f"gelap={j['is_low_light']} (harapan {e['is_dark']}) {'OK' if good else 'BEDA'}")
