@@ -1,0 +1,14 @@
+segmentation-models-pytorch>=0.6
+lightly>=1.6
+optuna>=4.0
+transformers>=4.40
+scikit-learn
+scikit-image>=0.19
+opencv-python
+numpy
+pandas
+matplotlib
+tqdm
+joblib
+pillow
+ipykernel
