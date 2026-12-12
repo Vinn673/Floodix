@@ -138,8 +138,8 @@ def row_to_report(row) -> dict:
         "latitude": lat,
         "longitude": lon,
         "flood_percentage": pct,
-        "photo_url": f"api/media/{rid}/photo.jpg",
-        "overlay_url": f"api/media/{rid}/overlay.png",
+        "photo_url": f"/api/media/{rid}/photo.jpg",
+        "overlay_url": f"/api/media/{rid}/overlay.png",
         "created_at": created,
     }
 
@@ -169,23 +169,29 @@ def create_report(body: ReportIn):
             return row_to_report(existing)
 
         src = ANALYSIS_DIR / body.analysis_id
-        if not (src / "meta.json").is_file():
+        meta = src / "meta.json"
+        if not meta.is_file() or time.time() - meta.stat().st_mtime > ANALYSIS_TTL_SECONDS:
             raise HTTPException(404, "Hasil analsis tidak ditemukan atau sudah kedaluwarsa.")
+        pct = json.loads(meta.read_text())["flood_percentage"]
         pct = json.loads((src / "meta.json").read_text())["flood_percentage"]
         if pct <= 0:
             raise HTTPException(400, "Tidak ada genangan terdeteksi, laporan tidak dapat disimpan.")
 
         report_id = uuid.uuid4().hex
         dst = MEDIA_DIR / report_id
-        dst.mkdir(parents=True)
-        shutil.move(src / "photo.jpg", dst / "photo.jpg")
-        shutil.move(src / "overlay.png", dst / "overlay.png")
-        shutil.rmtree(src, ignore_errors=True)
-
         created = time.time()
-        with db:
-            db.execute("INSERT INTO reports VALUES (?, ?, ?, ?, ?, ?)",
-                       (report_id, body.analysis_id, body.latitude, body.longitude, pct, created))
+        try:
+            dst.mkdir(parents=True)
+            shutil.copy2(src / "photo.jpg", dst / "photo.jpg")
+            shutil.copy2(src / "overlay.png", dst / "overlay.png")
+            with db:
+                db.execute("INSERT INTO reports VALUES (?, ?, ?, ?, ?, ?)",
+                        (report_id, body.analysis_id, body.latitude, body.longitude, pct, created))
+        except (OSError, sqlite3.Error):
+            shutil.rmtree(dst, ignore_errors=True)  # buang sisa; analisis tetap utuh, bisa dicoba lagi
+            raise HTTPException(500, "Gagal menyimpan laporan, coba lagi.")
+
+        shutil.rmtree(src, ignore_errors=True)     # baru dibuang setelah laporan pasti tersimpan
         return JSONResponse(status_code=201,
                             content=row_to_report((report_id, body.latitude, body.longitude, pct, created)))
 
