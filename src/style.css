@@ -83,7 +83,6 @@ h1, h2, h3, p { margin: 0; }
 .hero-action { min-height: 48px; }
 .primary:hover:not(:disabled) { background: var(--accent-hover); }
 .primary:disabled { background: #e4ede8; color: #4d6159; }
-.upload-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: auto; padding-top: 16px; }
 .sample-button { padding-inline: 4px; color: var(--accent); text-decoration: underline; text-underline-offset: .3em; }
 .sample-button:hover:not(:disabled) { color: var(--accent-hover); }
 .sample-button:disabled, .secondary:disabled { opacity: .65; }
